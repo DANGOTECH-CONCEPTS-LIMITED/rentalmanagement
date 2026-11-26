@@ -64,6 +64,7 @@ interface Tenant {
   nextOfKinName?: string;
   nextOfKinPhone?: string;
   invoiceGenerationDay?: number | null;
+  nextInvoiceDate?: string | null;
   property: {
     id: number;
     ownerId?: number;
@@ -181,6 +182,8 @@ const ManageTenants = () => {
   );
   const [invoiceDayInput, setInvoiceDayInput] = useState<string>("");
   const [savingInvoiceDay, setSavingInvoiceDay] = useState(false);
+  const [nextInvoiceDateInput, setNextInvoiceDateInput] = useState<string>("");
+  const [savingNextInvoiceDate, setSavingNextInvoiceDate] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [statementTenant, setStatementTenant] = useState<Tenant | null>(null);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
@@ -517,6 +520,52 @@ const ManageTenants = () => {
     }
   };
 
+  const todayIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  const handleSaveNextInvoiceDate = async (value: string | null) => {
+    if (!selectedTenant) return;
+    if (value && value < todayIso()) {
+      toast({
+        title: "Invalid date",
+        description: "Next invoice date cannot be in the past.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSavingNextInvoiceDate(true);
+    try {
+      await axios.put(
+        `${apiUrl}/UpdateTenantNextInvoiceDate`,
+        { tenantId: selectedTenant.id, nextInvoiceDate: value },
+        { headers: { Authorization: `Bearer ${getAuthToken()}` } },
+      );
+      setNextInvoiceDateInput(value ?? "");
+      setSelectedTenant({ ...selectedTenant, nextInvoiceDate: value });
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === selectedTenant.id ? { ...t, nextInvoiceDate: value } : t,
+        ),
+      );
+      toast({
+        title: "Saved",
+        description: value
+          ? `No rent invoices until ${formatDate(value)}. The next one is raised on that date.`
+          : "Advance-payment hold removed. Normal monthly invoicing applies.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Error",
+        description: err?.response?.data ?? "Failed to save.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingNextInvoiceDate(false);
+    }
+  };
+
   const ordinal = (n: number) => {
     if (n === 1 || n === 21) return `${n}st`;
     if (n === 2 || n === 22) return `${n}nd`;
@@ -805,6 +854,9 @@ const ManageTenants = () => {
               setSelectedTenant(t);
               setInvoiceDayInput(
                 t.invoiceGenerationDay ? String(t.invoiceGenerationDay) : "",
+              );
+              setNextInvoiceDateInput(
+                t.nextInvoiceDate ? t.nextInvoiceDate.slice(0, 10) : "",
               );
               setFormData({
                 id: t.id,
@@ -1222,6 +1274,51 @@ const ManageTenants = () => {
                         Currently overridden:{" "}
                         {ordinal(selectedTenant.invoiceGenerationDay)} of each
                         month
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Next Invoice Date (advance payment) */}
+                  <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Paid in Advance — Next Invoice Date
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      If the tenant has paid ahead, set when their next rent
+                      invoice should be raised. No rent invoices are generated
+                      before this date; monthly invoicing resumes after it.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        min={todayIso()}
+                        value={nextInvoiceDateInput}
+                        onChange={(e) => setNextInvoiceDateInput(e.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+                      />
+                      <button
+                        onClick={() =>
+                          handleSaveNextInvoiceDate(nextInvoiceDateInput || null)
+                        }
+                        disabled={savingNextInvoiceDate || !nextInvoiceDateInput}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 transition-colors"
+                      >
+                        {savingNextInvoiceDate ? "Saving…" : "Save"}
+                      </button>
+                      {selectedTenant.nextInvoiceDate && (
+                        <button
+                          onClick={() => handleSaveNextInvoiceDate(null)}
+                          disabled={savingNextInvoiceDate}
+                          className="text-xs text-slate-400 hover:text-slate-600 underline"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    {selectedTenant.nextInvoiceDate && (
+                      <p className="text-xs font-medium text-emerald-600">
+                        Invoicing paused until{" "}
+                        {formatDate(selectedTenant.nextInvoiceDate)}
                       </p>
                     )}
                   </div>

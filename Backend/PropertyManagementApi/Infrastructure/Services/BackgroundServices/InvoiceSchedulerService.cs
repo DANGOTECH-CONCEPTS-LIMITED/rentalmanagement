@@ -134,6 +134,14 @@ namespace Infrastructure.Services.BackgroundServices
                 .Select(t => new { t.Id, t.InvoiceGenerationDay })
                 .ToDictionaryAsync(t => t.Id);
 
+            // Load "next invoice date" holds for tenants who paid in advance
+            var nextInvoiceDates = await db.Tenants
+                .AsNoTracking()
+                .Where(t => tenantIds.Contains(t.Id) && t.NextInvoiceDate != null)
+                .Select(t => new { t.Id, t.NextInvoiceDate })
+                .ToDictionaryAsync(t => t.Id, t => t.NextInvoiceDate!.Value.Date);
+            var holdsReached = new HashSet<int>();
+
             // Track generated amounts per landlord so we can send one SMS summary per landlord
             var landlordSummary = new Dictionary<int, (int Count, double Total)>();
 
@@ -148,8 +156,14 @@ namespace Infrastructure.Services.BackgroundServices
                     ?? _config.GetValue<int>("InvoiceScheduler:GenerationDayOfMonth", 1);
                 var dueDays = landlord?.InvoiceDueDays ?? globalDueDays;
 
+                // Tenant paid in advance: skip until the next invoice date, then invoice on (or the
+                // first run after) that date regardless of the usual day-of-month.
+                if (nextInvoiceDates.TryGetValue(contract.TenantId!.Value, out var nextInvoiceDate))
+                {
+                    if (today.Date < nextInvoiceDate) continue;
+                }
                 // Only generate on the resolved day-of-month
-                if (today.Day != generationDay) continue;
+                else if (today.Day != generationDay) continue;
 
                 // Skip if a Rent invoice already exists for this tenant this month
                 bool alreadyInvoiced = await db.TenantInvoices.AnyAsync(i =>
@@ -158,7 +172,11 @@ namespace Infrastructure.Services.BackgroundServices
                     i.InvoiceDate.Year == today.Year &&
                     i.InvoiceDate.Month == today.Month);
 
-                if (alreadyInvoiced) continue;
+                if (alreadyInvoiced)
+                {
+                    if (nextInvoiceDates.ContainsKey(contract.TenantId!.Value)) holdsReached.Add(contract.TenantId.Value);
+                    continue;
+                }
 
                 try
                 {
@@ -178,6 +196,7 @@ namespace Infrastructure.Services.BackgroundServices
                     });
 
                     created++;
+                    if (nextInvoiceDates.ContainsKey(contract.TenantId.Value)) holdsReached.Add(contract.TenantId.Value);
                     if (!landlordSummary.ContainsKey(contract.OwnerId))
                         landlordSummary[contract.OwnerId] = (0, 0);
                     var prev = landlordSummary[contract.OwnerId];
@@ -189,6 +208,14 @@ namespace Infrastructure.Services.BackgroundServices
                 {
                     _logger.LogError(ex, "Failed to create invoice for contract {ContractId}", contract.Id);
                 }
+            }
+
+            // Clear the advance-payment holds that have been reached so the normal monthly cycle resumes
+            if (holdsReached.Count > 0)
+            {
+                var heldTenants = await db.Tenants.Where(t => holdsReached.Contains(t.Id)).ToListAsync();
+                foreach (var t in heldTenants) t.NextInvoiceDate = null;
+                await db.SaveChangesAsync();
             }
 
             // Notify each landlord by SMS with a one-line summary

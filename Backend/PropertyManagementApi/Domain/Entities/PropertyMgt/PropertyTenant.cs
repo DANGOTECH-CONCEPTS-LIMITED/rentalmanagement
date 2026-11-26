@@ -44,6 +44,13 @@ namespace Domain.Entities.PropertyMgt
 
         public int? InvoiceGenerationDay { get; set; }
 
+        /// <summary>
+        /// Set when a tenant has paid rent in advance. The invoice scheduler skips this tenant
+        /// until this date, raises the next rent invoice on it, then clears it so the normal
+        /// monthly cycle resumes.
+        /// </summary>
+        public DateTime? NextInvoiceDate { get; set; }
+
         public LandLordProperty? Property { get; set; } = new LandLordProperty();
 
         public PropertyUnit? Unit { get; set; }

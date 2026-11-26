@@ -21,5 +21,6 @@ namespace Application.Interfaces.Tenant
         Task<IEnumerable<PropertyTenant>> GetTenantsByCaretakerIdAsync(int caretakerId);
         Task<IEnumerable<PropertyTenant>> GetTenantsByCaretakerIdAndPropertyIdAsync(int caretakerId, int propertyId);
         Task UpdateTenantInvoiceDayAsync(int tenantId, int? invoiceGenerationDay);
+        Task UpdateTenantNextInvoiceDateAsync(int tenantId, DateTime? nextInvoiceDate);
     }
 }

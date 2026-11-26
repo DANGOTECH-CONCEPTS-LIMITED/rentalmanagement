@@ -721,6 +721,9 @@ namespace Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<DateTime?>("NextInvoiceDate")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("NextOfKinIdNumber")
                         .IsRequired()
                         .HasColumnType("longtext");

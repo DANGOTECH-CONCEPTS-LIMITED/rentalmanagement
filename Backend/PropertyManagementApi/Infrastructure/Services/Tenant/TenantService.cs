@@ -383,6 +383,19 @@ namespace Infrastructure.Services.Tenant
             await _context.SaveChangesAsync();
         }
 
+        public async Task UpdateTenantNextInvoiceDateAsync(int tenantId, DateTime? nextInvoiceDate)
+        {
+            if (nextInvoiceDate.HasValue && nextInvoiceDate.Value.Date < DateTime.Now.Date)
+                throw new Exception("Next invoice date cannot be in the past.");
+
+            var tenant = await _context.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
+            if (tenant == null)
+                throw new Exception("Tenant not found.");
+
+            tenant.NextInvoiceDate = nextInvoiceDate?.Date;
+            await _context.SaveChangesAsync();
+        }
+
         private async Task EnsureCaretakerExistsAsync(int caretakerId)
         {
             var caretakerRoleId = await _context.SystemRoles

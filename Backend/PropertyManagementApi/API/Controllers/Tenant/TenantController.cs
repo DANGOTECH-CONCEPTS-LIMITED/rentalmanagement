@@ -132,6 +132,33 @@ namespace API.Controllers.Tenant
             public int? InvoiceGenerationDay { get; set; }
         }
 
+        /// <summary>
+        /// Sets (or clears with null) the date of a tenant's next rent invoice, e.g. after an
+        /// advance payment. No rent invoices are auto-generated for the tenant before that date.
+        /// </summary>
+        [HttpPut("/UpdateTenantNextInvoiceDate")]
+        [Authorize]
+        public async Task<IActionResult> UpdateTenantNextInvoiceDate([FromBody] UpdateTenantNextInvoiceDateRequest request)
+        {
+            try
+            {
+                await _tenantService.UpdateTenantNextInvoiceDateAsync(request.TenantId, request.NextInvoiceDate);
+                return Ok(request.NextInvoiceDate.HasValue
+                    ? "Next invoice date updated."
+                    : "Next invoice date cleared.");
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        public sealed class UpdateTenantNextInvoiceDateRequest
+        {
+            public int TenantId { get; set; }
+            public DateTime? NextInvoiceDate { get; set; }
+        }
+
         [HttpGet("/GetAllTenants")]
         [Authorize]
         public async Task<IActionResult> GetAllTenants()
